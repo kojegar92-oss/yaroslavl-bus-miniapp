@@ -33,7 +33,6 @@
     abFromId: null,
     abToId: null,
     abActiveField: null, // "from" | "to" | null
-    abSelectedSide: "all", // "all" or sideKey string (physical stop side)
     abMatches: [],
     abLoadingEtas: false,
     // Current route/stop view
@@ -393,7 +392,6 @@
     }
 
     const isSingleStop = state.abToId === null;
-    state.abSelectedSide = "all";
     const matches = isSingleStop
       ? findRoutesFromSingleStop(state.abFromId)
       : findDirectRoutesAB(state.abFromId, state.abToId);
@@ -623,44 +621,14 @@
           ? `<div class="empty-state">От этой остановки маршруты не найдены.</div>`
           : `<div class="empty-state">Прямых автобусов между этими остановками не найдено.</div>`;
       } else {
-        let sideFilterHtml = "";
-        let shownMatches = state.abMatches;
-        if (isSingleStop) {
-          const sides = buildStopSides(state.abMatches);
-          if (sides.length > 1) {
-            sideFilterHtml = `
-              <div class="section-title">Сторона дороги (в сторону остановки)</div>
-              <div class="side-chips">
-                <button class="side-chip ${state.abSelectedSide === "all" ? "active" : ""}" data-side="all">
-                  Все (${state.abMatches.length})
-                </button>
-                ${sides
-                  .map(
-                    (s) => `
-                  <button class="side-chip ${state.abSelectedSide === s.key ? "active" : ""}" data-side="${escapeHtml(s.key)}">
-                    → ${escapeHtml(s.label)} (${s.count})
-                  </button>
-                `
-                  )
-                  .join("")}
-              </div>
-            `;
-            if (state.abSelectedSide !== "all") {
-              shownMatches = state.abMatches.filter((m) => m.sideLabel === state.abSelectedSide);
-            }
-          }
-        }
-
         const title = isSingleStop
-          ? `🚌 Автобусы (${shownMatches.length})`
-          : `🚌 Прямые автобусы (${shownMatches.length})`;
+          ? `🚌 Автобусы на этой остановке (${state.abMatches.length})`
+          : `🚌 Прямые автобусы (${state.abMatches.length})`;
         resultsHtml = `
-          ${sideFilterHtml}
           <div class="section-title">${title}</div>
           <div class="list">
-            ${shownMatches
-              .map((m) => {
-                const origIdx = state.abMatches.indexOf(m);
+            ${state.abMatches
+              .map((m, i) => {
                 const prefix = m.isApprox ? "~" : "";
                 const etaHtml = m.nextTrip
                   ? `<div class="ab-eta">
@@ -678,7 +646,7 @@
                     ? `далее: ${m.nextStop}`
                     : m.name;
                 return `
-                  <button class="route-card" data-ab-idx="${origIdx}">
+                  <button class="route-card" data-ab-idx="${i}">
                     <div class="bus-badge">${escapeHtml(m.number)}</div>
                     <div class="route-info">
                       <div class="route-name">${escapeHtml(mainLine)}</div>
@@ -896,13 +864,6 @@
             const nextEl = document.getElementById("abFromInput");
             if (nextEl) nextEl.focus();
           }
-        });
-      });
-
-      elContent.querySelectorAll("[data-side]").forEach((btn) => {
-        btn.addEventListener("click", () => {
-          state.abSelectedSide = btn.dataset.side;
-          renderHome();
         });
       });
 
