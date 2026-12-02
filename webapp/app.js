@@ -262,10 +262,46 @@
     return results.slice(0, limit);
   }
 
+  function findRoutesFromSingleStop(fromId) {
+    if (!state.stopsIndex || fromId === null) return [];
+    const stops = state.stopsIndex.stops;
+    const matches = [];
+    for (const r of state.stopsIndex.routes) {
+      for (const [dirCode, arrKey, offKey] of [
+        ["forward", "f", "fo"],
+        ["backward", "b", "bo"],
+      ]) {
+        const stopsArr = r[arrKey] || [];
+        const offArr = r[offKey] || [];
+        if (stopsArr.length < 2) continue;
+        const fromIdx = stopsArr.indexOf(fromId);
+        // Exclude if this stop is only the final terminus (nowhere left to go)
+        if (fromIdx === -1 || fromIdx >= stopsArr.length - 1) continue;
+        const destStopId = stopsArr[stopsArr.length - 1];
+        const destName = stops[destStopId] || "";
+        matches.push({
+          rid: r.rid,
+          number: r.n,
+          name: r.name,
+          dir: dirCode,
+          destination: destName,
+          fromIdx,
+          toIdx: null,
+          stopsCount: null,
+          rideMin: null,
+          nextTrip: null,
+          isApprox: (offArr[fromIdx] || 0) > 0,
+        });
+      }
+    }
+    return matches;
+  }
+
   function findDirectRoutesAB(fromId, toId) {
     if (!state.stopsIndex || fromId === null || toId === null || fromId === toId) {
       return [];
     }
+    const stops = state.stopsIndex.stops;
     const matches = [];
     for (const r of state.stopsIndex.routes) {
       for (const [dirCode, arrKey, offKey] of [
@@ -286,11 +322,13 @@
         }
         if (toIdx !== -1) {
           const rideMin = Math.max(1, (offArr[toIdx] || 0) - (offArr[fromIdx] || 0));
+          const destStopId = stopsArr[stopsArr.length - 1];
           matches.push({
             rid: r.rid,
             number: r.n,
             name: r.name,
             dir: dirCode,
+            destination: stops[destStopId] || "",
             fromIdx,
             toIdx,
             stopsCount: toIdx - fromIdx,
@@ -298,7 +336,7 @@
             nextTrip: null,
             isApprox: (offArr[fromIdx] || 0) > 0,
           });
-          break; // Don't duplicate same route if somehow matches both
+          break;
         }
       }
     }
@@ -306,12 +344,17 @@
   }
 
   async function computeABMatches() {
-    if (state.abFromId === null || state.abToId === null) {
+    if (state.abFromId === null) {
       state.abMatches = [];
       state.abLoadingEtas = false;
       return;
     }
-    const matches = findDirectRoutesAB(state.abFromId, state.abToId);
+
+    const isSingleStop = state.abToId === null;
+    const matches = isSingleStop
+      ? findRoutesFromSingleStop(state.abFromId)
+      : findDirectRoutesAB(state.abFromId, state.abToId);
+
     state.abMatches = matches;
     if (!matches.length) {
       state.abLoadingEtas = false;
@@ -346,7 +389,7 @@
     matches.sort((a, b) => {
       const wa = a.nextTrip ? a.nextTrip.wait : 99999;
       const wb = b.nextTrip ? b.nextTrip.wait : 99999;
-      return wa - wb || a.rideMin - b.rideMin;
+      return wa - wb || (a.rideMin || 0) - (b.rideMin || 0) || a.number.localeCompare(b.number, "ru", { numeric: true });
     });
 
     state.abLoadingEtas = false;
@@ -528,14 +571,20 @@
         : "";
 
     let resultsHtml = "";
-    if (state.abFromId !== null && state.abToId !== null) {
-      if (state.abFromId === state.abToId) {
+    if (state.abFromId !== null) {
+      const isSingleStop = state.abToId === null;
+      if (!isSingleStop && state.abFromId === state.abToId) {
         resultsHtml = `<div class="empty-state">Выберите разные остановки «Откуда» и «Куда».</div>`;
       } else if (state.abMatches.length === 0) {
-        resultsHtml = `<div class="empty-state">Прямых автобусов между этими остановками не найдено.</div>`;
+        resultsHtml = isSingleStop
+          ? `<div class="empty-state">От этой остановки маршруты не найдены.</div>`
+          : `<div class="empty-state">Прямых автобусов между этими остановками не найдено.</div>`;
       } else {
+        const title = isSingleStop
+          ? `🚌 Автобусы на этой остановке (${state.abMatches.length})`
+          : `🚌 Прямые автобусы (${state.abMatches.length})`;
         resultsHtml = `
-          <div class="section-title">🚌 Прямые автобусы (${state.abMatches.length})</div>
+          <div class="section-title">${title}</div>
           <div class="list">
             ${state.abMatches
               .map((m, i) => {
@@ -548,12 +597,17 @@
                   : state.abLoadingEtas
                   ? `<div class="ab-eta"><div class="ab-eta-wait">…</div></div>`
                   : "";
+                const mainLine = m.destination ? `→ ${m.destination}` : m.name;
+                const subLine =
+                  m.rideMin !== null
+                    ? `~${m.rideMin} мин в пути · ${m.stopsCount} ост.`
+                    : m.name;
                 return `
                   <button class="route-card" data-ab-idx="${i}">
                     <div class="bus-badge">${escapeHtml(m.number)}</div>
                     <div class="route-info">
-                      <div class="route-name">${escapeHtml(m.name)}</div>
-                      <div class="route-meta">~${m.rideMin} мин в пути · ${m.stopsCount} ост.</div>
+                      <div class="route-name">${escapeHtml(mainLine)}</div>
+                      <div class="route-meta">${escapeHtml(subLine)}</div>
                     </div>
                     ${etaHtml}
                   </button>
@@ -566,8 +620,8 @@
     } else if (!activeSuggestions.length) {
       resultsHtml = `
         <div class="home-hint">
-          Начните вводить название начальной и конечной остановки — например, <b>Глобус</b> и <b>Ярославль Главный</b>.<br/><br/>
-          Бот найдёт все прямые автобусы и покажет ближайшее отправление.
+          Выберите остановку <b>«Откуда»</b> — сразу покажем все проходящие автобусы, их конечную и ближайшее время.<br/><br/>
+          Если дополнительно указать <b>«Куда»</b>, останутся только прямые маршруты до нужной остановки.
         </div>
       `;
     }
@@ -594,7 +648,7 @@
                 id="abToInput"
                 class="ab-input ${state.abToId !== null ? "selected" : ""}"
                 type="text"
-                placeholder="Куда (остановка)..."
+                placeholder="Куда (необязательно)..."
                 value="${escapeHtml(state.abToText)}"
                 autocomplete="off"
               />
@@ -722,11 +776,13 @@
         clearTo.addEventListener("click", () => {
           state.abToText = "";
           state.abToId = null;
-          state.abActiveField = "to";
-          state.abMatches = [];
-          renderHome();
-          const next = document.getElementById("abToInput");
-          if (next) next.focus();
+          state.abActiveField = null;
+          if (state.abFromId !== null) {
+            computeABMatches();
+          } else {
+            state.abMatches = [];
+            renderHome();
+          }
         });
       }
 
@@ -736,8 +792,12 @@
           [state.abFromText, state.abToText] = [state.abToText, state.abFromText];
           [state.abFromId, state.abToId] = [state.abToId, state.abFromId];
           state.abActiveField = null;
-          computeABMatches();
-          if (state.abFromId === null || state.abToId === null) renderHome();
+          if (state.abFromId !== null) {
+            computeABMatches();
+          } else {
+            state.abMatches = [];
+            renderHome();
+          }
         });
       }
 
@@ -748,19 +808,17 @@
           if (state.abActiveField === "from") {
             state.abFromId = id;
             state.abFromText = name;
-            state.abActiveField = state.abToId === null ? "to" : null;
+            state.abActiveField = null;
           } else {
             state.abToId = id;
             state.abToText = name;
             state.abActiveField = state.abFromId === null ? "from" : null;
           }
-          if (state.abFromId !== null && state.abToId !== null) {
+          if (state.abFromId !== null) {
             computeABMatches();
           } else {
             renderHome();
-            const nextEl = document.getElementById(
-              state.abActiveField === "to" ? "abToInput" : "abFromInput"
-            );
+            const nextEl = document.getElementById("abFromInput");
             if (nextEl) nextEl.focus();
           }
         });
