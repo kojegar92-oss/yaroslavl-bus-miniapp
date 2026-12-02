@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Автобусы Ярославля — Расписание</title>
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div id="app">
+    <header class="topbar" id="topbar">
+      <button id="backBtn" class="icon-btn hidden" aria-label="Назад">←</button>
+      <div class="topbar-title-wrap">
+        <h1 id="topbarTitle" class="topbar-title">Автобусы Ярославля</h1>
+        <p id="topbarSubtitle" class="topbar-subtitle">Расписание Яргортранса</p>
+      </div>
+      <button id="favActionBtn" class="icon-btn hidden" aria-label="Избранное">☆</button>
+    </header>
+
+    <main id="content" class="content">
+      <div class="loading">Загружаем маршруты…</div>
+    </main>
+
+    <footer id="footer" class="footer"></footer>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>

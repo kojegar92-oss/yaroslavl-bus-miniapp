@@ -1,0 +1,51 @@
+name: Update Yaroslavl Bus Schedules & Deploy Mini App
+
+on:
+  schedule:
+    # Автоматическое обновление каждые 3 дня в 05:00 по Ярославлю (02:00 UTC)
+    - cron: "0 2 */3 * *"
+  push:
+    branches: ["main"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: "pages"
+  cancel-in-progress: true
+
+jobs:
+  build-and-deploy:
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install dependencies
+        run: pip install httpx beautifulsoup4
+
+      - name: Fetch latest schedules from yargortrans.ru
+        run: python -m src.export_json --out webapp/data --concurrency 1 --delay 0.8
+
+      - name: Setup GitHub Pages
+        uses: actions/configure-pages@v5
+
+      - name: Upload webapp artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: "webapp"
+
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
