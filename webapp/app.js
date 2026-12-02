@@ -33,6 +33,7 @@
     abFromId: null,
     abToId: null,
     abActiveField: null, // "from" | "to" | null
+    abSelectedSide: "all", // "all" or sideKey string (physical stop side)
     abMatches: [],
     abLoadingEtas: false,
     // Current route/stop view
@@ -267,24 +268,30 @@
     const stops = state.stopsIndex.stops;
     const matches = [];
     for (const r of state.stopsIndex.routes) {
-      for (const [dirCode, arrKey, offKey] of [
-        ["forward", "f", "fo"],
-        ["backward", "b", "bo"],
+      for (const [dirCode, arrKey, offKey, sidKey] of [
+        ["forward", "f", "fo", "fs"],
+        ["backward", "b", "bo", "bs"],
       ]) {
         const stopsArr = r[arrKey] || [];
         const offArr = r[offKey] || [];
+        const sidArr = r[sidKey] || [];
         if (stopsArr.length < 2) continue;
         const fromIdx = stopsArr.indexOf(fromId);
         // Exclude if this stop is only the final terminus (nowhere left to go)
         if (fromIdx === -1 || fromIdx >= stopsArr.length - 1) continue;
+        const nextStopId = stopsArr[fromIdx + 1];
         const destStopId = stopsArr[stopsArr.length - 1];
+        const nextStopName = stops[nextStopId] || "";
         const destName = stops[destStopId] || "";
+        const stationId = sidArr[fromIdx] != null ? String(sidArr[fromIdx]) : `next:${nextStopName}`;
         matches.push({
           rid: r.rid,
           number: r.n,
           name: r.name,
           dir: dirCode,
           destination: destName,
+          nextStop: nextStopName,
+          sideKey: stationId,
           fromIdx,
           toIdx: null,
           stopsCount: null,
@@ -295,6 +302,31 @@
       }
     }
     return matches;
+  }
+
+  function buildStopSides(matches) {
+    // Group passing buses by physical stop (station_id) and label each side by its most common next stop
+    const groups = new Map();
+    for (const m of matches) {
+      const key = m.sideKey || m.nextStop || "other";
+      if (!groups.has(key)) {
+        groups.set(key, { key, count: 0, nextCounts: new Map() });
+      }
+      const g = groups.get(key);
+      g.count += 1;
+      if (m.nextStop) {
+        g.nextCounts.set(m.nextStop, (g.nextCounts.get(m.nextStop) || 0) + 1);
+      }
+    }
+
+    const sides = [];
+    for (const g of groups.values()) {
+      const topNext = Array.from(g.nextCounts.entries()).sort((a, b) => b[1] - a[1]);
+      const label = topNext.length ? topNext[0][0] : "Направление";
+      sides.push({ key: g.key, label, count: g.count });
+    }
+    sides.sort((a, b) => b.count - a.count || a.label.localeCompare(b.label, "ru"));
+    return sides;
   }
 
   function findDirectRoutesAB(fromId, toId) {
@@ -351,6 +383,7 @@
     }
 
     const isSingleStop = state.abToId === null;
+    state.abSelectedSide = "all";
     const matches = isSingleStop
       ? findRoutesFromSingleStop(state.abFromId)
       : findDirectRoutesAB(state.abFromId, state.abToId);
@@ -580,14 +613,44 @@
           ? `<div class="empty-state">От этой остановки маршруты не найдены.</div>`
           : `<div class="empty-state">Прямых автобусов между этими остановками не найдено.</div>`;
       } else {
+        let sideFilterHtml = "";
+        let shownMatches = state.abMatches;
+        if (isSingleStop) {
+          const sides = buildStopSides(state.abMatches);
+          if (sides.length > 1) {
+            sideFilterHtml = `
+              <div class="section-title">Сторона дороги (в сторону остановки)</div>
+              <div class="side-chips">
+                <button class="side-chip ${state.abSelectedSide === "all" ? "active" : ""}" data-side="all">
+                  Все (${state.abMatches.length})
+                </button>
+                ${sides
+                  .map(
+                    (s) => `
+                  <button class="side-chip ${state.abSelectedSide === s.key ? "active" : ""}" data-side="${escapeHtml(s.key)}">
+                    → ${escapeHtml(s.label)} (${s.count})
+                  </button>
+                `
+                  )
+                  .join("")}
+              </div>
+            `;
+            if (state.abSelectedSide !== "all") {
+              shownMatches = state.abMatches.filter((m) => m.sideKey === state.abSelectedSide);
+            }
+          }
+        }
+
         const title = isSingleStop
-          ? `🚌 Автобусы на этой остановке (${state.abMatches.length})`
-          : `🚌 Прямые автобусы (${state.abMatches.length})`;
+          ? `🚌 Автобусы (${shownMatches.length})`
+          : `🚌 Прямые автобусы (${shownMatches.length})`;
         resultsHtml = `
+          ${sideFilterHtml}
           <div class="section-title">${title}</div>
           <div class="list">
-            ${state.abMatches
-              .map((m, i) => {
+            ${shownMatches
+              .map((m) => {
+                const origIdx = state.abMatches.indexOf(m);
                 const prefix = m.isApprox ? "~" : "";
                 const etaHtml = m.nextTrip
                   ? `<div class="ab-eta">
@@ -601,9 +664,11 @@
                 const subLine =
                   m.rideMin !== null
                     ? `~${m.rideMin} мин в пути · ${m.stopsCount} ост.`
+                    : m.nextStop
+                    ? `далее: ${m.nextStop}`
                     : m.name;
                 return `
-                  <button class="route-card" data-ab-idx="${i}">
+                  <button class="route-card" data-ab-idx="${origIdx}">
                     <div class="bus-badge">${escapeHtml(m.number)}</div>
                     <div class="route-info">
                       <div class="route-name">${escapeHtml(mainLine)}</div>
@@ -821,6 +886,13 @@
             const nextEl = document.getElementById("abFromInput");
             if (nextEl) nextEl.focus();
           }
+        });
+      });
+
+      elContent.querySelectorAll("[data-side]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          state.abSelectedSide = btn.dataset.side;
+          renderHome();
         });
       });
 

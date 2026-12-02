@@ -59,8 +59,10 @@ def build_stops_index(output_dir: str | Path = "webapp/data") -> int:
                 "name": details.get("name", r["name"]),
                 "f": [_get_stop_id(s["name"]) for s in fwd_stops],
                 "fo": [int(s.get("offset_min", 0)) for s in fwd_stops],
+                "fs": [s.get("station_id") for s in fwd_stops],
                 "b": [_get_stop_id(s["name"]) for s in bwd_stops],
                 "bo": [int(s.get("offset_min", 0)) for s in bwd_stops],
+                "bs": [s.get("station_id") for s in bwd_stops],
             }
         )
 
