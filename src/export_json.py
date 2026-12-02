@@ -5,7 +5,7 @@ import json
 import logging
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
-from typing import List, Optional
+from typing import Dict, List, Optional
 
 from .models import RouteDetails, RouteSummary
 from .parser import YargortransClient
@@ -18,6 +18,66 @@ logging.basicConfig(
 logger = logging.getLogger("export-json")
 
 YAROSLAVL_TZ = timezone(timedelta(hours=3))
+
+
+def build_stops_index(output_dir: str | Path = "webapp/data") -> int:
+    """Build compact stops_index.json from exported route JSON files for A -> B search."""
+    out_path = Path(output_dir)
+    index_file = out_path / "routes.json"
+    routes_dir = out_path / "routes"
+    if not index_file.exists():
+        raise FileNotFoundError(f"{index_file} not found")
+
+    index_data = json.loads(index_file.read_text(encoding="utf-8"))
+    stop_name_to_id: Dict[str, int] = {}
+    stop_names: List[str] = []
+
+    def _get_stop_id(name: str) -> int:
+        clean = " ".join(name.split())
+        key = clean.lower().replace("ё", "е")
+        if key not in stop_name_to_id:
+            stop_name_to_id[key] = len(stop_names)
+            stop_names.append(clean)
+        return stop_name_to_id[key]
+
+    route_entries = []
+    for r in index_data.get("routes", []):
+        rid = r["rid"]
+        rf = routes_dir / f"{rid}.json"
+        if not rf.exists():
+            continue
+        details = json.loads(rf.read_text(encoding="utf-8"))
+
+        fwd_stops = details.get("forward", {}).get("stops", [])
+        bwd_data = details.get("backward") or {}
+        bwd_stops = bwd_data.get("stops", [])
+
+        route_entries.append(
+            {
+                "rid": rid,
+                "n": details.get("number", r["number"]),
+                "name": details.get("name", r["name"]),
+                "f": [_get_stop_id(s["name"]) for s in fwd_stops],
+                "fo": [int(s.get("offset_min", 0)) for s in fwd_stops],
+                "b": [_get_stop_id(s["name"]) for s in bwd_stops],
+                "bo": [int(s.get("offset_min", 0)) for s in bwd_stops],
+            }
+        )
+
+    payload = {
+        "stops": stop_names,
+        "routes": route_entries,
+    }
+    (out_path / "stops_index.json").write_text(
+        json.dumps(payload, ensure_ascii=False, separators=(",", ":")),
+        encoding="utf-8",
+    )
+    logger.info(
+        "Built stops_index.json: %d unique stops across %d routes.",
+        len(stop_names),
+        len(route_entries),
+    )
+    return len(stop_names)
 
 
 async def export_all_routes(
@@ -53,7 +113,12 @@ async def export_all_routes(
 
     if limit is not None:
         routes = routes[:limit]
-    logger.info("Exporting %d bus routes (concurrency=%d, delay=%.2fs)...", len(routes), concurrency, delay)
+    logger.info(
+        "Exporting %d bus routes (concurrency=%d, delay=%.2fs)...",
+        len(routes),
+        concurrency,
+        delay,
+    )
 
     sem = asyncio.Semaphore(concurrency)
     exported: List[RouteSummary] = []
@@ -121,6 +186,8 @@ async def export_all_routes(
         encoding="utf-8",
     )
 
+    build_stops_index(out_path)
+
     logger.info(
         "Export complete: %d succeeded, %d failed.", len(ordered_index), len(failed)
     )
@@ -132,20 +199,30 @@ async def export_all_routes(
 if __name__ == "__main__":
     import argparse
 
-    ap = argparse.ArgumentParser(description="Export Yaroslavl bus schedules to JSON for Mini App")
+    ap = argparse.ArgumentParser(
+        description="Export Yaroslavl bus schedules to JSON for Mini App"
+    )
     ap.add_argument("--out", default="webapp/data", help="Output directory")
     ap.add_argument("--concurrency", type=int, default=1, help="Parallel requests")
     ap.add_argument("--delay", type=float, default=0.6, help="Delay between requests (sec)")
-    ap.add_argument("--limit", type=int, default=None, help="Limit number of routes (for testing)")
+    ap.add_argument("--limit", type=int, default=None, help="Limit number of routes")
     ap.add_argument("--resume", action="store_true", help="Skip already exported routes")
+    ap.add_argument(
+        "--stops-index-only",
+        action="store_true",
+        help="Only rebuild stops_index.json from existing exported routes",
+    )
     args = ap.parse_args()
 
-    asyncio.run(
-        export_all_routes(
-            output_dir=args.out,
-            concurrency=args.concurrency,
-            delay=args.delay,
-            limit=args.limit,
-            resume=args.resume,
+    if args.stops_index_only:
+        build_stops_index(args.out)
+    else:
+        asyncio.run(
+            export_all_routes(
+                output_dir=args.out,
+                concurrency=args.concurrency,
+                delay=args.delay,
+                limit=args.limit,
+                resume=args.resume,
+            )
         )
-    )

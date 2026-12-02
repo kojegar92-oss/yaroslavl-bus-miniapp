@@ -19,12 +19,23 @@
 
   const state = {
     view: "home", // "home" | "route" | "stop"
+    returnToView: "route", // where Back from "stop" goes ("route" | "home")
+    homeTab: "number", // "number" | "ab"
     routesIndex: [],
+    stopsIndex: null, // { stops: string[], routes: [...] }
     updatedAt: "",
     routeCache: new Map(),
     routeSearch: "",
-    showAllRoutes: false,
     stopSearch: "",
+    // A -> B search state
+    abFromText: "",
+    abToText: "",
+    abFromId: null,
+    abToId: null,
+    abActiveField: null, // "from" | "to" | null
+    abMatches: [],
+    abLoadingEtas: false,
+    // Current route/stop view
     currentRoute: null,
     currentDir: "forward",
     currentStopIdx: 0,
@@ -201,12 +212,20 @@
   }
 
   // --- Data loading ---
-  async function loadRoutesIndex() {
-    const res = await fetch("data/routes.json");
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    const payload = await res.json();
+  async function loadInitialData() {
+    const [routesRes, stopsRes] = await Promise.all([
+      fetch("data/routes.json"),
+      fetch("data/stops_index.json").catch(() => null),
+    ]);
+    if (!routesRes.ok) throw new Error(`HTTP ${routesRes.status}`);
+    const payload = await routesRes.json();
     state.routesIndex = payload.routes || [];
     state.updatedAt = payload.updated_at || "";
+
+    if (stopsRes && stopsRes.ok) {
+      state.stopsIndex = await stopsRes.json();
+    }
+
     elFooter.textContent = state.updatedAt
       ? `Данные Яргортранса · обновлено ${state.updatedAt}`
       : "Данные Яргортранса";
@@ -223,11 +242,123 @@
     return data;
   }
 
+  // --- A -> B Search Logic ---
+  function searchStopNames(query, limit = 8) {
+    if (!state.stopsIndex) return [];
+    const q = normText(query);
+    if (!q) return [];
+    const results = [];
+    const stops = state.stopsIndex.stops;
+    for (let id = 0; id < stops.length; id++) {
+      const name = stops[id];
+      const norm = normText(name);
+      const pos = norm.indexOf(q);
+      if (pos !== -1) {
+        results.push({ id, name, score: pos === 0 ? 0 : 1 });
+      }
+    }
+    results.sort((a, b) => a.score - b.score || a.name.localeCompare(b.name, "ru"));
+    return results.slice(0, limit);
+  }
+
+  function findDirectRoutesAB(fromId, toId) {
+    if (!state.stopsIndex || fromId === null || toId === null || fromId === toId) {
+      return [];
+    }
+    const matches = [];
+    for (const r of state.stopsIndex.routes) {
+      for (const [dirCode, arrKey, offKey] of [
+        ["forward", "f", "fo"],
+        ["backward", "b", "bo"],
+      ]) {
+        const stopsArr = r[arrKey] || [];
+        const offArr = r[offKey] || [];
+        const fromIdx = stopsArr.indexOf(fromId);
+        if (fromIdx === -1) continue;
+        // Find the first occurrence of toId strictly after fromIdx
+        let toIdx = -1;
+        for (let i = fromIdx + 1; i < stopsArr.length; i++) {
+          if (stopsArr[i] === toId) {
+            toIdx = i;
+            break;
+          }
+        }
+        if (toIdx !== -1) {
+          const rideMin = Math.max(1, (offArr[toIdx] || 0) - (offArr[fromIdx] || 0));
+          matches.push({
+            rid: r.rid,
+            number: r.n,
+            name: r.name,
+            dir: dirCode,
+            fromIdx,
+            toIdx,
+            stopsCount: toIdx - fromIdx,
+            rideMin,
+            nextTrip: null,
+            isApprox: (offArr[fromIdx] || 0) > 0,
+          });
+          break; // Don't duplicate same route if somehow matches both
+        }
+      }
+    }
+    return matches;
+  }
+
+  async function computeABMatches() {
+    if (state.abFromId === null || state.abToId === null) {
+      state.abMatches = [];
+      state.abLoadingEtas = false;
+      return;
+    }
+    const matches = findDirectRoutesAB(state.abFromId, state.abToId);
+    state.abMatches = matches;
+    if (!matches.length) {
+      state.abLoadingEtas = false;
+      renderHome();
+      return;
+    }
+
+    state.abLoadingEtas = true;
+    renderHome();
+
+    const now = nowYaroslavl();
+    await Promise.all(
+      matches.map(async (m) => {
+        try {
+          const details = await loadRouteDetails(m.rid);
+          const dirData = m.dir === "backward" && details.backward ? details.backward : details.forward;
+          const stop = dirData.stops[m.fromIdx];
+          if (!stop) return;
+          const dk = defaultDayKey(now, dirData.schedules);
+          if (!dk) return;
+          const trips = getUpcomingTrips(dirData, stop, dk, now, 1);
+          if (trips.length) {
+            m.nextTrip = trips[0];
+          }
+        } catch {
+          // ignore individual fetch error
+        }
+      })
+    );
+
+    // Sort by soonest departure
+    matches.sort((a, b) => {
+      const wa = a.nextTrip ? a.nextTrip.wait : 99999;
+      const wb = b.nextTrip ? b.nextTrip.wait : 99999;
+      return wa - wb || a.rideMin - b.rideMin;
+    });
+
+    state.abLoadingEtas = false;
+    if (state.view === "home" && state.homeTab === "ab") {
+      renderHome();
+    }
+  }
+
   // --- Navigation ---
   function goBack() {
     clearRefreshTimer();
     if (state.view === "stop") {
-      state.view = "route";
+      state.view = state.returnToView === "home" ? "home" : "route";
       render();
     } else if (state.view === "route") {
       state.view = "home";
@@ -246,7 +377,7 @@
 
     if (state.view === "home") {
       elTopTitle.textContent = "Автобусы Ярославля";
-      elTopSub.textContent = `${state.routesIndex.length} городских маршрутов`;
+      elTopSub.textContent = "Расписание Яргортранса";
       elFavActionBtn.classList.add("hidden");
     } else if (state.view === "route" && state.currentRoute) {
       elTopTitle.textContent = `Автобус № ${state.currentRoute.number}`;
@@ -291,7 +422,7 @@
     `;
   }
 
-  function renderHome() {
+  function renderHomeNumberTab() {
     const q = normText(state.routeSearch);
     const hasQuery = q.length > 0;
 
@@ -300,7 +431,6 @@
       const filtered = state.routesIndex.filter(
         (r) => normText(r.number).includes(q) || normText(r.name).includes(q)
       );
-      // Prioritize exact number match, then prefix match
       filtered.sort((a, b) => {
         const na = normText(a.number);
         const nb = normText(b.number);
@@ -348,21 +478,15 @@
       const emptyHint =
         state.favorites.length === 0 && state.recent.length === 0
           ? `<div class="home-hint">
-               Введите номер автобуса (например, <b>55</b>) или название конечной остановки в поиске выше.<br/><br/>
-               Частые остановки можно сохранить в <b>⭐ Избранное</b>, чтобы открывать их в один клик.
+               Введите номер автобуса (например, <b>55</b>) или название конечной остановки.<br/><br/>
+               Частые остановки можно сохранить в <b>⭐ Избранное</b> для доступа в один клик.
              </div>`
           : "";
 
-      const allRoutesBlock = state.showAllRoutes
-        ? `<div class="section-title">🚌 Все маршруты (${state.routesIndex.length})</div>
-           <div class="list">${state.routesIndex.map(renderRouteCard).join("")}</div>
-           <button id="toggleAllRoutesBtn" class="ghost-btn">Скрыть список всех маршрутов</button>`
-        : `<button id="toggleAllRoutesBtn" class="ghost-btn">Показать все маршруты (${state.routesIndex.length})</button>`;
-
-      bodyHtml = `${favHtml}${recentHtml}${emptyHint}${allRoutesBlock}`;
+      bodyHtml = `${favHtml}${recentHtml}${emptyHint}`;
     }
 
-    elContent.innerHTML = `
+    return `
       <div class="search-wrap">
         <input
           id="routeSearchInput"
@@ -376,45 +500,278 @@
       </div>
       ${bodyHtml}
     `;
+  }
 
-    const input = document.getElementById("routeSearchInput");
-    input.addEventListener("input", (e) => {
-      const pos = e.target.selectionStart;
-      state.routeSearch = e.target.value;
-      renderHome();
-      const nextInput = document.getElementById("routeSearchInput");
-      if (nextInput) {
-        nextInput.focus();
-        nextInput.setSelectionRange(pos, pos);
+  function renderHomeABTab() {
+    if (!state.stopsIndex) {
+      return `<div class="empty-state">Индекс остановок ещё не загружен.</div>`;
+    }
+
+    const activeSuggestions =
+      state.abActiveField === "from" && state.abFromId === null
+        ? searchStopNames(state.abFromText)
+        : state.abActiveField === "to" && state.abToId === null
+        ? searchStopNames(state.abToText)
+        : [];
+
+    const suggestHtml =
+      activeSuggestions.length > 0
+        ? `<div class="suggest-list">
+            ${activeSuggestions
+              .map(
+                (s) =>
+                  `<button class="suggest-item" data-suggest-id="${s.id}" data-suggest-name="${escapeHtml(s.name)}">${escapeHtml(s.name)}</button>`
+              )
+              .join("")}
+          </div>`
+        : "";
+
+    let resultsHtml = "";
+    if (state.abFromId !== null && state.abToId !== null) {
+      if (state.abFromId === state.abToId) {
+        resultsHtml = `<div class="empty-state">Выберите разные остановки «Откуда» и «Куда».</div>`;
+      } else if (state.abMatches.length === 0) {
+        resultsHtml = `<div class="empty-state">Прямых автобусов между этими остановками не найдено.</div>`;
+      } else {
+        resultsHtml = `
+          <div class="section-title">🚌 Прямые автобусы (${state.abMatches.length})</div>
+          <div class="list">
+            ${state.abMatches
+              .map((m, i) => {
+                const prefix = m.isApprox ? "~" : "";
+                const etaHtml = m.nextTrip
+                  ? `<div class="ab-eta">
+                       <div class="ab-eta-time">${prefix}${m.nextTrip.time}</div>
+                       <div class="ab-eta-wait">${formatWait(m.nextTrip.wait)}</div>
+                     </div>`
+                  : state.abLoadingEtas
+                  ? `<div class="ab-eta"><div class="ab-eta-wait">…</div></div>`
+                  : "";
+                return `
+                  <button class="route-card" data-ab-idx="${i}">
+                    <div class="bus-badge">${escapeHtml(m.number)}</div>
+                    <div class="route-info">
+                      <div class="route-name">${escapeHtml(m.name)}</div>
+                      <div class="route-meta">~${m.rideMin} мин в пути · ${m.stopsCount} ост.</div>
+                    </div>
+                    ${etaHtml}
+                  </button>
+                `;
+              })
+              .join("")}
+          </div>
+        `;
       }
-    });
-
-    const clearBtn = document.getElementById("clearRouteSearch");
-    if (clearBtn) {
-      clearBtn.addEventListener("click", () => {
-        state.routeSearch = "";
-        renderHome();
-      });
+    } else if (!activeSuggestions.length) {
+      resultsHtml = `
+        <div class="home-hint">
+          Начните вводить название начальной и конечной остановки — например, <b>Глобус</b> и <b>Ярославль Главный</b>.<br/><br/>
+          Бот найдёт все прямые автобусы и покажет ближайшее отправление.
+        </div>
+      `;
     }
 
-    const toggleAllBtn = document.getElementById("toggleAllRoutesBtn");
-    if (toggleAllBtn) {
-      toggleAllBtn.addEventListener("click", () => {
-        state.showAllRoutes = !state.showAllRoutes;
-        renderHome();
-      });
-    }
+    return `
+      <div class="ab-box">
+        <div class="ab-row">
+          <div class="ab-fields">
+            <div class="ab-field-wrap">
+              <span class="ab-dot from"></span>
+              <input
+                id="abFromInput"
+                class="ab-input ${state.abFromId !== null ? "selected" : ""}"
+                type="text"
+                placeholder="Откуда (остановка)..."
+                value="${escapeHtml(state.abFromText)}"
+                autocomplete="off"
+              />
+              ${state.abFromText ? `<button id="clearAbFrom" class="search-clear">×</button>` : ""}
+            </div>
+            <div class="ab-field-wrap">
+              <span class="ab-dot to"></span>
+              <input
+                id="abToInput"
+                class="ab-input ${state.abToId !== null ? "selected" : ""}"
+                type="text"
+                placeholder="Куда (остановка)..."
+                value="${escapeHtml(state.abToText)}"
+                autocomplete="off"
+              />
+              ${state.abToText ? `<button id="clearAbTo" class="search-clear">×</button>` : ""}
+            </div>
+          </div>
+          <button id="swapAbBtn" class="swap-btn" title="Поменять местами">⇅</button>
+        </div>
+        ${suggestHtml}
+      </div>
+      ${resultsHtml}
+    `;
+  }
 
-    elContent.querySelectorAll("[data-rid]").forEach((btn) => {
-      btn.addEventListener("click", () => openRoute(Number(btn.dataset.rid)));
-    });
+  function renderHome() {
+    const tabsHtml = `
+      <div class="segmented">
+        <button class="seg-btn ${state.homeTab === "number" ? "active" : ""}" data-home-tab="number">
+          🚌 По номеру
+        </button>
+        <button class="seg-btn ${state.homeTab === "ab" ? "active" : ""}" data-home-tab="ab">
+          🗺️ От А до Б
+        </button>
+      </div>
+    `;
 
-    elContent.querySelectorAll("[data-fav-idx]").forEach((btn) => {
+    elContent.innerHTML =
+      tabsHtml + (state.homeTab === "number" ? renderHomeNumberTab() : renderHomeABTab());
+
+    // Tab switch listeners
+    elContent.querySelectorAll("[data-home-tab]").forEach((btn) => {
       btn.addEventListener("click", () => {
-        const fav = state.favorites[Number(btn.dataset.favIdx)];
-        if (fav) openStopDirect(fav.rid, fav.dir, fav.stopIdx);
+        state.homeTab = btn.dataset.homeTab;
+        renderHome();
       });
     });
+
+    if (state.homeTab === "number") {
+      const input = document.getElementById("routeSearchInput");
+      if (input) {
+        input.addEventListener("input", (e) => {
+          const pos = e.target.selectionStart;
+          state.routeSearch = e.target.value;
+          renderHome();
+          const nextInput = document.getElementById("routeSearchInput");
+          if (nextInput) {
+            nextInput.focus();
+            nextInput.setSelectionRange(pos, pos);
+          }
+        });
+      }
+      const clearBtn = document.getElementById("clearRouteSearch");
+      if (clearBtn) {
+        clearBtn.addEventListener("click", () => {
+          state.routeSearch = "";
+          renderHome();
+        });
+      }
+      elContent.querySelectorAll("[data-rid]").forEach((btn) => {
+        btn.addEventListener("click", () => openRoute(Number(btn.dataset.rid)));
+      });
+      elContent.querySelectorAll("[data-fav-idx]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const fav = state.favorites[Number(btn.dataset.favIdx)];
+          if (fav) openStopDirect(fav.rid, fav.dir, fav.stopIdx, "home");
+        });
+      });
+    } else {
+      const fromInput = document.getElementById("abFromInput");
+      const toInput = document.getElementById("abToInput");
+
+      if (fromInput) {
+        fromInput.addEventListener("focus", () => {
+          state.abActiveField = "from";
+        });
+        fromInput.addEventListener("input", (e) => {
+          const pos = e.target.selectionStart;
+          state.abFromText = e.target.value;
+          state.abFromId = null;
+          state.abActiveField = "from";
+          state.abMatches = [];
+          renderHome();
+          const next = document.getElementById("abFromInput");
+          if (next) {
+            next.focus();
+            next.setSelectionRange(pos, pos);
+          }
+        });
+      }
+
+      if (toInput) {
+        toInput.addEventListener("focus", () => {
+          state.abActiveField = "to";
+        });
+        toInput.addEventListener("input", (e) => {
+          const pos = e.target.selectionStart;
+          state.abToText = e.target.value;
+          state.abToId = null;
+          state.abActiveField = "to";
+          state.abMatches = [];
+          renderHome();
+          const next = document.getElementById("abToInput");
+          if (next) {
+            next.focus();
+            next.setSelectionRange(pos, pos);
+          }
+        });
+      }
+
+      const clearFrom = document.getElementById("clearAbFrom");
+      if (clearFrom) {
+        clearFrom.addEventListener("click", () => {
+          state.abFromText = "";
+          state.abFromId = null;
+          state.abActiveField = "from";
+          state.abMatches = [];
+          renderHome();
+          const next = document.getElementById("abFromInput");
+          if (next) next.focus();
+        });
+      }
+
+      const clearTo = document.getElementById("clearAbTo");
+      if (clearTo) {
+        clearTo.addEventListener("click", () => {
+          state.abToText = "";
+          state.abToId = null;
+          state.abActiveField = "to";
+          state.abMatches = [];
+          renderHome();
+          const next = document.getElementById("abToInput");
+          if (next) next.focus();
+        });
+      }
+
+      const swapBtn = document.getElementById("swapAbBtn");
+      if (swapBtn) {
+        swapBtn.addEventListener("click", () => {
+          [state.abFromText, state.abToText] = [state.abToText, state.abFromText];
+          [state.abFromId, state.abToId] = [state.abToId, state.abFromId];
+          state.abActiveField = null;
+          computeABMatches();
+          if (state.abFromId === null || state.abToId === null) renderHome();
+        });
+      }
+
+      elContent.querySelectorAll("[data-suggest-id]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const id = Number(btn.dataset.suggestId);
+          const name = btn.dataset.suggestName;
+          if (state.abActiveField === "from") {
+            state.abFromId = id;
+            state.abFromText = name;
+            state.abActiveField = state.abToId === null ? "to" : null;
+          } else {
+            state.abToId = id;
+            state.abToText = name;
+            state.abActiveField = state.abFromId === null ? "from" : null;
+          }
+          if (state.abFromId !== null && state.abToId !== null) {
+            computeABMatches();
+          } else {
+            renderHome();
+            const nextEl = document.getElementById(
+              state.abActiveField === "to" ? "abToInput" : "abFromInput"
+            );
+            if (nextEl) nextEl.focus();
+          }
+        });
+      });
+
+      elContent.querySelectorAll("[data-ab-idx]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const m = state.abMatches[Number(btn.dataset.abIdx)];
+          if (m) openStopDirect(m.rid, m.dir, m.fromIdx, "home");
+        });
+      });
+    }
   }
 
   async function openRoute(rid) {
@@ -427,20 +784,22 @@
       state.stopSearch = "";
       state.view = "route";
       render();
-    } catch (err) {
+    } catch {
       elContent.innerHTML = `<div class="empty-state">Не удалось загрузить маршрут.</div>`;
     }
   }
 
-  async function openStopDirect(rid, dirCode, stopIdx) {
+  async function openStopDirect(rid, dirCode, stopIdx, returnTo = "route") {
     elContent.innerHTML = `<div class="loading">Загружаем расписание…</div>`;
     try {
       const details = await loadRouteDetails(rid);
+      addRecentRoute(details);
       state.currentRoute = details;
       state.currentDir = dirCode === "backward" && details.backward ? "backward" : "forward";
       const dirData = getCurrentDirData();
       state.currentStopIdx = Math.min(stopIdx, Math.max(0, dirData.stops.length - 1));
       state.currentDayKey = null;
+      state.returnToView = returnTo;
       state.view = "stop";
       render();
     } catch {
@@ -536,6 +895,7 @@
       btn.addEventListener("click", () => {
         state.currentStopIdx = Number(btn.dataset.stopIdx);
         state.currentDayKey = null;
+        state.returnToView = "route";
         state.view = "stop";
         render();
       });
@@ -561,7 +921,6 @@
     const isApprox = stop.offset_min > 0;
     const prefix = isApprox ? "~" : "";
 
-    // Day switcher
     const daySwitcher =
       schedKeys.length > 1
         ? `<div class="segmented">
@@ -625,7 +984,6 @@
         </div>
       `;
 
-      // Full grid
       const allTimes = getStopTimes(dir, stop, dayKey);
       const nextAbs = first && !first.tomorrow ? first.absMin : -1;
       const byHour = new Map();
@@ -711,7 +1069,6 @@
       });
     }
 
-    // Auto-refresh countdown every 30s
     state.refreshTimer = setInterval(() => {
       if (state.view === "stop") renderStop();
     }, 30000);
@@ -741,9 +1098,9 @@
   });
 
   // --- Init ---
-  loadRoutesIndex()
+  loadInitialData()
     .then(() => render())
     .catch((err) => {
-      elContent.innerHTML = `<div class="empty-state">Не удалось загрузить список маршрутов.<br/><small>${escapeHtml(err.message)}</small></div>`;
+      elContent.innerHTML = `<div class="empty-state">Не удалось загрузить данные.<br/><small>${escapeHtml(err.message)}</small></div>`;
     });
 })();
