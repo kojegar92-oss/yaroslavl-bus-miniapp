@@ -6,7 +6,7 @@
   --accent: var(--tg-theme-button-color, #2563eb);
   --accent-text: var(--tg-theme-button-text-color, #ffffff);
   --border: rgba(128, 128, 128, 0.16);
-  --radius: 14px;
+  --radius: 16px;
 }
 
 * {
@@ -20,7 +20,7 @@ html, body {
   background: var(--bg);
   color: var(--text);
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
-  font-size: 15px;
+  font-size: 17px;
   line-height: 1.4;
 }
 
@@ -44,7 +44,7 @@ html, body {
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 12px 14px;
+  padding: 13px 14px;
   background: var(--bg);
   border-bottom: 1px solid var(--border);
 }
@@ -56,16 +56,17 @@ html, body {
 
 .topbar-title {
   margin: 0;
-  font-size: 17px;
+  font-size: 20px;
   font-weight: 700;
+  line-height: 1.2;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
 .topbar-subtitle {
-  margin: 1px 0 0;
-  font-size: 12px;
+  margin: 2px 0 0;
+  font-size: 14px;
   color: var(--hint);
   white-space: nowrap;
   overflow: hidden;
@@ -73,13 +74,13 @@ html, body {
 }
 
 .icon-btn {
-  width: 36px;
-  height: 36px;
-  border-radius: 10px;
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
   border: none;
   background: var(--bg-sec);
   color: var(--text);
-  font-size: 18px;
+  font-size: 20px;
   cursor: pointer;
   display: flex;
   align-items: center;
@@ -93,19 +94,20 @@ html, body {
 
 .content {
   flex: 1;
-  padding: 12px 14px 24px;
+  padding: 14px 14px 28px;
 }
 
 .loading, .empty-state {
   text-align: center;
   color: var(--hint);
+  font-size: 16px;
   padding: 36px 16px;
 }
 
 .home-hint {
   text-align: center;
   color: var(--hint);
-  font-size: 14px;
+  font-size: 16px;
   line-height: 1.5;
   padding: 24px 16px 18px;
 }
@@ -114,18 +116,52 @@ html, body {
   display: block;
   width: 100%;
   margin-top: 14px;
-  padding: 11px 14px;
+  padding: 12px 14px;
   border-radius: 12px;
   border: 1px dashed var(--border);
   background: transparent;
   color: var(--hint);
-  font-size: 13px;
+  font-size: 15px;
   font-weight: 600;
   cursor: pointer;
 }
 
 .ghost-btn:active {
   opacity: 0.7;
+}
+
+/* Search */
+.search-wrap {
+  position: relative;
+  margin-bottom: 14px;
+}
+
+.search-input {
+  width: 100%;
+  padding: 13px 40px 13px 15px;
+  border-radius: 14px;
+  border: 1px solid var(--border);
+  background: var(--bg-sec);
+  color: var(--text);
+  font-size: 17px;
+  outline: none;
+}
+
+.search-input:focus {
+  border-color: var(--accent);
+}
+
+.search-clear {
+  position: absolute;
+  right: 8px;
+  top: 50%;
+  transform: translateY(-50%);
+  border: none;
+  background: transparent;
+  color: var(--hint);
+  font-size: 22px;
+  padding: 4px 8px;
+  cursor: pointer;
 }
 
 /* Point-to-point (A -> B) search */
@@ -157,11 +193,11 @@ html, body {
 
 .ab-dot {
   position: absolute;
-  left: 12px;
+  left: 13px;
   top: 50%;
   transform: translateY(-50%);
-  width: 9px;
-  height: 9px;
+  width: 10px;
+  height: 10px;
   border-radius: 50%;
   pointer-events: none;
 }
@@ -176,12 +212,12 @@ html, body {
 
 .ab-input {
   width: 100%;
-  padding: 11px 34px 11px 30px;
-  border-radius: 12px;
+  padding: 13px 38px 13px 32px;
+  border-radius: 14px;
   border: 1px solid var(--border);
   background: var(--bg-sec);
   color: var(--text);
-  font-size: 14px;
+  font-size: 16px;
   outline: none;
 }
 
@@ -194,13 +230,13 @@ html, body {
 }
 
 .swap-btn {
-  width: 38px;
-  height: 38px;
-  border-radius: 11px;
+  width: 42px;
+  height: 42px;
+  border-radius: 12px;
   border: 1px solid var(--border);
   background: var(--bg-sec);
   color: var(--text);
-  font-size: 18px;
+  font-size: 20px;
   cursor: pointer;
   flex-shrink: 0;
   display: flex;
@@ -214,7 +250,7 @@ html, body {
 
 .suggest-list {
   margin-top: 4px;
-  border-radius: 12px;
+  border-radius: 14px;
   border: 1px solid var(--border);
   background: var(--bg);
   overflow: hidden;
@@ -225,12 +261,12 @@ html, body {
   display: block;
   width: 100%;
   text-align: left;
-  padding: 10px 13px;
+  padding: 12px 14px;
   border: none;
   border-bottom: 1px solid var(--border);
   background: transparent;
   color: var(--text);
-  font-size: 14px;
+  font-size: 16px;
   cursor: pointer;
 }
 
@@ -248,84 +284,26 @@ html, body {
 }
 
 .ab-eta-time {
-  font-size: 15px;
+  font-size: 18px;
   font-weight: 700;
   color: var(--accent);
+  font-variant-numeric: tabular-nums;
 }
 
 .ab-eta-wait {
-  font-size: 11px;
+  font-size: 13px;
   color: var(--hint);
-  margin-top: 1px;
-}
-
-/* Side-of-road direction filter chips */
-.side-chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin-bottom: 12px;
-}
-
-.side-chip {
-  padding: 7px 11px;
-  border-radius: 10px;
-  border: 1px solid var(--border);
-  background: var(--bg-sec);
-  color: var(--text);
-  font-size: 12px;
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.side-chip.active {
-  background: var(--accent);
-  color: var(--accent-text);
-  border-color: var(--accent);
-}
-
-/* Search */
-.search-wrap {
-  position: relative;
-  margin-bottom: 14px;
-}
-
-.search-input {
-  width: 100%;
-  padding: 11px 36px 11px 14px;
-  border-radius: 12px;
-  border: 1px solid var(--border);
-  background: var(--bg-sec);
-  color: var(--text);
-  font-size: 15px;
-  outline: none;
-}
-
-.search-input:focus {
-  border-color: var(--accent);
-}
-
-.search-clear {
-  position: absolute;
-  right: 8px;
-  top: 50%;
-  transform: translateY(-50%);
-  border: none;
-  background: transparent;
-  color: var(--hint);
-  font-size: 18px;
-  padding: 4px 8px;
-  cursor: pointer;
+  margin-top: 2px;
 }
 
 /* Section labels */
 .section-title {
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.04em;
   color: var(--hint);
-  margin: 14px 0 8px;
+  margin: 16px 0 9px;
 }
 
 .section-title:first-child {
@@ -336,7 +314,7 @@ html, body {
 .list {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 9px;
 }
 
 .route-card, .fav-card {
@@ -345,7 +323,7 @@ html, body {
   gap: 12px;
   width: 100%;
   text-align: left;
-  padding: 11px 12px;
+  padding: 14px 14px;
   border-radius: var(--radius);
   border: 1px solid var(--border);
   background: var(--bg-sec);
@@ -358,14 +336,14 @@ html, body {
 }
 
 .bus-badge {
-  min-width: 48px;
-  height: 34px;
-  padding: 0 8px;
-  border-radius: 10px;
+  min-width: 56px;
+  height: 40px;
+  padding: 0 10px;
+  border-radius: 11px;
   background: var(--accent);
   color: var(--accent-text);
   font-weight: 700;
-  font-size: 15px;
+  font-size: 19px;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -379,16 +357,16 @@ html, body {
 
 .route-name {
   font-weight: 600;
-  font-size: 14px;
+  font-size: 17px;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
 .route-meta {
-  font-size: 12px;
+  font-size: 14px;
   color: var(--hint);
-  margin-top: 2px;
+  margin-top: 3px;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -396,27 +374,27 @@ html, body {
 
 .chevron {
   color: var(--hint);
-  font-size: 18px;
+  font-size: 22px;
 }
 
-/* Direction switcher */
+/* Direction & Tab switcher */
 .segmented {
   display: flex;
   gap: 6px;
   background: var(--bg-sec);
-  padding: 4px;
-  border-radius: 12px;
-  margin-bottom: 12px;
+  padding: 5px;
+  border-radius: 14px;
+  margin-bottom: 14px;
 }
 
 .seg-btn {
   flex: 1;
   border: none;
-  border-radius: 9px;
-  padding: 9px 10px;
+  border-radius: 10px;
+  padding: 11px 10px;
   background: transparent;
   color: var(--text);
-  font-size: 13px;
+  font-size: 15px;
   font-weight: 600;
   cursor: pointer;
   line-height: 1.25;
@@ -431,11 +409,11 @@ html, body {
 .stop-item {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 11px;
   width: 100%;
   text-align: left;
-  padding: 11px 12px;
-  border-radius: 12px;
+  padding: 14px 14px;
+  border-radius: 14px;
   border: 1px solid var(--border);
   background: var(--bg-sec);
   color: var(--text);
@@ -447,12 +425,12 @@ html, body {
 }
 
 .stop-num {
-  width: 24px;
-  height: 24px;
+  width: 28px;
+  height: 28px;
   border-radius: 50%;
   background: var(--bg);
   color: var(--hint);
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 700;
   display: flex;
   align-items: center;
@@ -462,12 +440,12 @@ html, body {
 
 .stop-name {
   flex: 1;
-  font-size: 14px;
+  font-size: 17px;
   font-weight: 500;
 }
 
 .stop-offset {
-  font-size: 12px;
+  font-size: 14px;
   color: var(--hint);
   white-space: nowrap;
 }
@@ -476,13 +454,13 @@ html, body {
 .hero-card {
   background: var(--bg-sec);
   border: 1px solid var(--border);
-  border-radius: 16px;
-  padding: 16px;
-  margin-bottom: 12px;
+  border-radius: 18px;
+  padding: 18px;
+  margin-bottom: 14px;
 }
 
 .hero-label {
-  font-size: 12px;
+  font-size: 14px;
   color: var(--hint);
   display: flex;
   justify-content: space-between;
@@ -492,19 +470,21 @@ html, body {
 .hero-next-row {
   display: flex;
   align-items: baseline;
-  gap: 12px;
-  margin-top: 6px;
+  gap: 14px;
+  margin-top: 8px;
 }
 
 .hero-time {
-  font-size: 36px;
+  font-size: 46px;
   font-weight: 800;
+  line-height: 1.05;
   letter-spacing: -0.02em;
   color: var(--accent);
+  font-variant-numeric: tabular-nums;
 }
 
 .hero-wait {
-  font-size: 16px;
+  font-size: 20px;
   font-weight: 600;
   color: var(--text);
 }
@@ -513,27 +493,29 @@ html, body {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
-  margin-top: 12px;
+  margin-top: 14px;
 }
 
 .chip {
-  padding: 6px 10px;
-  border-radius: 10px;
+  padding: 7px 11px;
+  border-radius: 11px;
   background: var(--bg);
   border: 1px solid var(--border);
-  font-size: 13px;
+  font-size: 16px;
   font-weight: 600;
+  font-variant-numeric: tabular-nums;
 }
 
 .chip span {
   font-weight: 400;
   color: var(--hint);
-  margin-left: 4px;
+  margin-left: 5px;
+  font-size: 14px;
 }
 
 .approx-note {
-  margin-top: 10px;
-  font-size: 12px;
+  margin-top: 12px;
+  font-size: 13px;
   color: var(--hint);
 }
 
@@ -541,17 +523,17 @@ html, body {
 .action-row {
   display: flex;
   gap: 8px;
-  margin-bottom: 14px;
+  margin-bottom: 16px;
 }
 
 .action-btn {
   flex: 1;
-  padding: 10px 12px;
-  border-radius: 12px;
+  padding: 12px 12px;
+  border-radius: 13px;
   border: 1px solid var(--border);
   background: var(--bg-sec);
   color: var(--text);
-  font-size: 13px;
+  font-size: 15px;
   font-weight: 600;
   cursor: pointer;
 }
@@ -560,12 +542,13 @@ html, body {
   opacity: 0.78;
 }
 
-/* Full timetable grid */
+/* Full timetable grid (3 columns for street readability) */
 .tt-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  margin: 14px 0 8px;
+  gap: 8px;
+  margin: 16px 0 10px;
 }
 
 .tt-header .section-title {
@@ -576,11 +559,12 @@ html, body {
   border: 1px solid var(--border);
   background: var(--bg-sec);
   color: var(--hint);
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 600;
-  padding: 5px 10px;
-  border-radius: 9px;
+  padding: 6px 11px;
+  border-radius: 10px;
   cursor: pointer;
+  white-space: nowrap;
 }
 
 .tt-filter-btn.active {
@@ -590,18 +574,18 @@ html, body {
 
 .timetable-grid {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: 8px;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 9px;
 }
 
 .tt-cell {
   text-align: center;
-  padding: 9px 4px;
-  border-radius: 10px;
+  padding: 12px 6px;
+  border-radius: 12px;
   border: 1px solid var(--border);
   background: var(--bg-sec);
   color: var(--text);
-  font-size: 15px;
+  font-size: 19px;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
@@ -616,12 +600,12 @@ html, body {
   color: var(--accent-text);
   border-color: var(--accent);
   font-weight: 700;
-  box-shadow: 0 2px 8px rgba(37, 99, 235, 0.25);
+  box-shadow: 0 2px 10px rgba(37, 99, 235, 0.28);
 }
 
 .footer {
   text-align: center;
-  font-size: 11px;
+  font-size: 12px;
   color: var(--hint);
-  padding: 10px 14px 18px;
+  padding: 12px 14px 20px;
 }
