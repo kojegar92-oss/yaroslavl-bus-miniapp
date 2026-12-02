@@ -37,7 +37,7 @@ jobs:
 
       - name: Fetch latest schedules from yargortrans.ru
         continue-on-error: true
-        run: python -m src.export_json --out webapp/data --concurrency 1 --delay 0.8 --resume
+        run: python -m src.export_json --out webapp/data --concurrency 1 --delay 0.8
 
       - name: Setup GitHub Pages
         uses: actions/configure-pages@v5
