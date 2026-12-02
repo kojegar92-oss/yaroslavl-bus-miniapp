@@ -615,7 +615,7 @@
           🚌 По номеру
         </button>
         <button class="seg-btn ${state.homeTab === "ab" ? "active" : ""}" data-home-tab="ab">
-          🗺️ От А до Б
+          🚏 По остановкам
         </button>
       </div>
     `;
