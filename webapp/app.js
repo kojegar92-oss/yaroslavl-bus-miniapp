@@ -40,6 +40,7 @@
     currentDir: "forward",
     currentStopIdx: 0,
     currentDayKey: null,
+    hidePastTimes: false,
     favorites: loadJson(FAV_STORAGE_KEY, []),
     recent: loadJson(RECENT_STORAGE_KEY, []),
     refreshTimer: null,
@@ -986,40 +987,39 @@
 
       const allTimes = getStopTimes(dir, stop, dayKey);
       const nextAbs = first && !first.tomorrow ? first.absMin : -1;
-      const byHour = new Map();
-      for (const t of allTimes) {
-        const h = Math.floor(t / 60) % 24;
-        if (!byHour.has(h)) byHour.set(h, []);
-        byHour.get(h).push(t);
-      }
-      const hours = Array.from(byHour.keys()).sort(
-        (a, b) => (a >= 4 ? a : a + 24) - (b >= 4 ? b : b + 24)
-      );
+      const isTodaySchedule = dayKey === defaultDayKey(now, dir.schedules);
+      const visibleTimes =
+        state.hidePastTimes && isTodaySchedule
+          ? allTimes.filter((t) => t >= nowMin)
+          : allTimes;
+
+      const filterBtnHtml = isTodaySchedule
+        ? `<button id="togglePastBtn" class="tt-filter-btn ${state.hidePastTimes ? "active" : ""}">
+             ${state.hidePastTimes ? "Показать все" : "Только оставшиеся"}
+           </button>`
+        : "";
+
+      const cellsHtml =
+        visibleTimes.length === 0
+          ? `<div class="empty-state">На сегодня рейсов больше нет</div>`
+          : `<div class="timetable-grid">
+              ${visibleTimes
+                .map((t) => {
+                  const timeLabel = minToHhmm(t);
+                  let cls = "tt-cell";
+                  if (t === nextAbs && isTodaySchedule) cls += " next";
+                  else if (t < nowMin && isTodaySchedule) cls += " past";
+                  return `<div class="${cls}">${timeLabel}</div>`;
+                })
+                .join("")}
+            </div>`;
 
       timetableHtml = `
-        <div class="section-title">📅 Всё расписание (${escapeHtml(DAY_LABELS[dayKey] || dayKey)})</div>
-        <div class="timetable">
-          ${hours
-            .map((h) => {
-              const mins = byHour
-                .get(h)
-                .map((t) => {
-                  const mm = String(t % 60).padStart(2, "0");
-                  let cls = "tt-min";
-                  if (t === nextAbs) cls += " next";
-                  else if (t < nowMin) cls += " past";
-                  return `<span class="${cls}">${mm}</span>`;
-                })
-                .join("");
-              return `
-                <div class="tt-row">
-                  <div class="tt-hour">${String(h).padStart(2, "0")}:</div>
-                  <div class="tt-mins">${mins}</div>
-                </div>
-              `;
-            })
-            .join("")}
+        <div class="tt-header">
+          <div class="section-title">📅 Расписание (${escapeHtml(DAY_LABELS[dayKey] || dayKey)})</div>
+          ${filterBtnHtml}
         </div>
+        ${cellsHtml}
       `;
     }
 
@@ -1043,6 +1043,14 @@
         renderStop();
       });
     });
+
+    const togglePastBtn = document.getElementById("togglePastBtn");
+    if (togglePastBtn) {
+      togglePastBtn.addEventListener("click", () => {
+        state.hidePastTimes = !state.hidePastTimes;
+        renderStop();
+      });
+    }
 
     const oppBtn = document.getElementById("oppDirBtn");
     if (oppBtn && oppDir) {

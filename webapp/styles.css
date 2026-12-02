@@ -536,56 +536,62 @@ html, body {
 }
 
 /* Full timetable grid */
-.timetable {
-  background: var(--bg-sec);
+.tt-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 14px 0 8px;
+}
+
+.tt-header .section-title {
+  margin: 0;
+}
+
+.tt-filter-btn {
   border: 1px solid var(--border);
-  border-radius: 14px;
-  overflow: hidden;
-}
-
-.tt-row {
-  display: flex;
-  align-items: flex-start;
-  padding: 8px 12px;
-  border-bottom: 1px solid var(--border);
-  gap: 12px;
-}
-
-.tt-row:last-child {
-  border-bottom: none;
-}
-
-.tt-hour {
-  width: 32px;
-  font-weight: 700;
+  background: var(--bg-sec);
   color: var(--hint);
-  flex-shrink: 0;
-  padding-top: 2px;
+  font-size: 12px;
+  font-weight: 600;
+  padding: 5px 10px;
+  border-radius: 9px;
+  cursor: pointer;
 }
 
-.tt-mins {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px 10px;
-  flex: 1;
+.tt-filter-btn.active {
+  color: var(--accent);
+  border-color: var(--accent);
 }
 
-.tt-min {
-  font-size: 14px;
+.timetable-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+}
+
+.tt-cell {
+  text-align: center;
+  padding: 9px 4px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--bg-sec);
+  color: var(--text);
+  font-size: 15px;
+  font-weight: 600;
   font-variant-numeric: tabular-nums;
-  padding: 2px 5px;
-  border-radius: 6px;
 }
 
-.tt-min.past {
-  color: var(--hint);
-  opacity: 0.6;
+.tt-cell.past {
+  opacity: 0.42;
+  font-weight: 500;
 }
 
-.tt-min.next {
+.tt-cell.next {
   background: var(--accent);
   color: var(--accent-text);
+  border-color: var(--accent);
   font-weight: 700;
+  box-shadow: 0 2px 8px rgba(37, 99, 235, 0.25);
 }
 
 .footer {
