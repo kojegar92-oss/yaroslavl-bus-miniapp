@@ -305,26 +305,36 @@
   }
 
   function buildStopSides(matches) {
-    // Group passing buses by physical stop (station_id) and label each side by its most common next stop
-    const groups = new Map();
+    // 1. Group by physical stop (station_id) to determine each stop side's primary next stop
+    const byStation = new Map();
     for (const m of matches) {
       const key = m.sideKey || m.nextStop || "other";
-      if (!groups.has(key)) {
-        groups.set(key, { key, count: 0, nextCounts: new Map() });
+      if (!byStation.has(key)) {
+        byStation.set(key, { items: [], nextCounts: new Map() });
       }
-      const g = groups.get(key);
-      g.count += 1;
+      const g = byStation.get(key);
+      g.items.push(m);
       if (m.nextStop) {
         g.nextCounts.set(m.nextStop, (g.nextCounts.get(m.nextStop) || 0) + 1);
       }
     }
 
-    const sides = [];
-    for (const g of groups.values()) {
+    // 2. Merge physical stops that share the same primary direction label (e.g. adjacent bays)
+    const byLabel = new Map();
+    for (const g of byStation.values()) {
       const topNext = Array.from(g.nextCounts.entries()).sort((a, b) => b[1] - a[1]);
       const label = topNext.length ? topNext[0][0] : "Направление";
-      sides.push({ key: g.key, label, count: g.count });
+      for (const m of g.items) {
+        m.sideLabel = label;
+      }
+      byLabel.set(label, (byLabel.get(label) || 0) + g.items.length);
     }
+
+    const sides = Array.from(byLabel.entries()).map(([label, count]) => ({
+      key: label,
+      label,
+      count,
+    }));
     sides.sort((a, b) => b.count - a.count || a.label.localeCompare(b.label, "ru"));
     return sides;
   }
@@ -636,7 +646,7 @@
               </div>
             `;
             if (state.abSelectedSide !== "all") {
-              shownMatches = state.abMatches.filter((m) => m.sideKey === state.abSelectedSide);
+              shownMatches = state.abMatches.filter((m) => m.sideLabel === state.abSelectedSide);
             }
           }
         }
