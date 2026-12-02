@@ -8,6 +8,7 @@
   }
 
   const FAV_STORAGE_KEY = "yar_bus_favorites_v1";
+  const RECENT_STORAGE_KEY = "yar_bus_recent_v1";
   const DAY_LABELS = {
     weekday: "Будни (Пн–Пт)",
     weekend: "Выходные (Сб–Вс)",
@@ -22,12 +23,14 @@
     updatedAt: "",
     routeCache: new Map(),
     routeSearch: "",
+    showAllRoutes: false,
     stopSearch: "",
     currentRoute: null,
     currentDir: "forward",
     currentStopIdx: 0,
     currentDayKey: null,
-    favorites: loadFavorites(),
+    favorites: loadJson(FAV_STORAGE_KEY, []),
+    recent: loadJson(RECENT_STORAGE_KEY, []),
     refreshTimer: null,
   };
 
@@ -136,22 +139,37 @@
     return result;
   }
 
-  // --- Favorites ---
-  function loadFavorites() {
+  // --- Storage (Favorites & Recent) ---
+  function loadJson(key, fallback) {
     try {
-      const raw = localStorage.getItem(FAV_STORAGE_KEY);
-      return raw ? JSON.parse(raw) : [];
+      const raw = localStorage.getItem(key);
+      return raw ? JSON.parse(raw) : fallback;
     } catch {
-      return [];
+      return fallback;
+    }
+  }
+
+  function saveJson(key, value) {
+    try {
+      localStorage.setItem(key, JSON.stringify(value));
+    } catch {
+      // ignore storage errors
     }
   }
 
   function saveFavorites() {
-    try {
-      localStorage.setItem(FAV_STORAGE_KEY, JSON.stringify(state.favorites));
-    } catch {
-      // ignore storage errors
-    }
+    saveJson(FAV_STORAGE_KEY, state.favorites);
+  }
+
+  function addRecentRoute(details) {
+    state.recent = state.recent.filter((r) => r.rid !== details.rid);
+    state.recent.unshift({
+      rid: details.rid,
+      number: details.number,
+      name: details.name,
+    });
+    if (state.recent.length > 5) state.recent = state.recent.slice(0, 5);
+    saveJson(RECENT_STORAGE_KEY, state.recent);
   }
 
   function isFav(rid, dir, stopIdx) {
@@ -261,54 +279,88 @@
   }
 
   // --- Views ---
+  function renderRouteCard(r) {
+    return `
+      <button class="route-card" data-rid="${r.rid}">
+        <div class="bus-badge">${escapeHtml(r.number)}</div>
+        <div class="route-info">
+          <div class="route-name">${escapeHtml(r.name)}</div>
+        </div>
+        <span class="chevron">›</span>
+      </button>
+    `;
+  }
+
   function renderHome() {
     const q = normText(state.routeSearch);
-    const filtered = state.routesIndex.filter((r) => {
-      if (!q) return true;
-      return normText(r.number).includes(q) || normText(r.name).includes(q);
-    });
+    const hasQuery = q.length > 0;
 
-    let favHtml = "";
-    if (!q && state.favorites.length > 0) {
-      favHtml = `
-        <div class="section-title">⭐ Избранное</div>
-        <div class="list">
-          ${state.favorites
-            .map(
-              (f, i) => `
-            <button class="fav-card" data-fav-idx="${i}">
-              <div class="bus-badge">${escapeHtml(f.number)}</div>
-              <div class="route-info">
-                <div class="route-name">${escapeHtml(f.stopName)}</div>
-                <div class="route-meta">${escapeHtml(f.dirTitle)}</div>
-              </div>
-              <span class="chevron">›</span>
-            </button>
-          `
-            )
-            .join("")}
-        </div>
-      `;
-    }
-
-    const routesHtml =
-      filtered.length === 0
-        ? `<div class="empty-state">Маршрут «${escapeHtml(state.routeSearch)}» не найден</div>`
-        : `<div class="list">
-            ${filtered
+    let bodyHtml = "";
+    if (hasQuery) {
+      const filtered = state.routesIndex.filter(
+        (r) => normText(r.number).includes(q) || normText(r.name).includes(q)
+      );
+      // Prioritize exact number match, then prefix match
+      filtered.sort((a, b) => {
+        const na = normText(a.number);
+        const nb = normText(b.number);
+        const aExact = na === q ? 0 : na.startsWith(q) ? 1 : 2;
+        const bExact = nb === q ? 0 : nb.startsWith(q) ? 1 : 2;
+        return aExact - bExact;
+      });
+      bodyHtml =
+        filtered.length === 0
+          ? `<div class="empty-state">Автобус «${escapeHtml(state.routeSearch)}» не найден</div>`
+          : `<div class="section-title">Найдено (${filtered.length})</div>
+             <div class="list">${filtered.map(renderRouteCard).join("")}</div>`;
+    } else {
+      let favHtml = "";
+      if (state.favorites.length > 0) {
+        favHtml = `
+          <div class="section-title">⭐ Избранное</div>
+          <div class="list">
+            ${state.favorites
               .map(
-                (r) => `
-              <button class="route-card" data-rid="${r.rid}">
-                <div class="bus-badge">${escapeHtml(r.number)}</div>
+                (f, i) => `
+              <button class="fav-card" data-fav-idx="${i}">
+                <div class="bus-badge">${escapeHtml(f.number)}</div>
                 <div class="route-info">
-                  <div class="route-name">${escapeHtml(r.name)}</div>
+                  <div class="route-name">${escapeHtml(f.stopName)}</div>
+                  <div class="route-meta">${escapeHtml(f.dirTitle)}</div>
                 </div>
                 <span class="chevron">›</span>
               </button>
             `
               )
               .join("")}
-          </div>`;
+          </div>
+        `;
+      }
+
+      let recentHtml = "";
+      if (state.recent.length > 0) {
+        recentHtml = `
+          <div class="section-title">🕒 Недавние маршруты</div>
+          <div class="list">${state.recent.map(renderRouteCard).join("")}</div>
+        `;
+      }
+
+      const emptyHint =
+        state.favorites.length === 0 && state.recent.length === 0
+          ? `<div class="home-hint">
+               Введите номер автобуса (например, <b>55</b>) или название конечной остановки в поиске выше.<br/><br/>
+               Частые остановки можно сохранить в <b>⭐ Избранное</b>, чтобы открывать их в один клик.
+             </div>`
+          : "";
+
+      const allRoutesBlock = state.showAllRoutes
+        ? `<div class="section-title">🚌 Все маршруты (${state.routesIndex.length})</div>
+           <div class="list">${state.routesIndex.map(renderRouteCard).join("")}</div>
+           <button id="toggleAllRoutesBtn" class="ghost-btn">Скрыть список всех маршрутов</button>`
+        : `<button id="toggleAllRoutesBtn" class="ghost-btn">Показать все маршруты (${state.routesIndex.length})</button>`;
+
+      bodyHtml = `${favHtml}${recentHtml}${emptyHint}${allRoutesBlock}`;
+    }
 
     elContent.innerHTML = `
       <div class="search-wrap">
@@ -316,15 +368,13 @@
           id="routeSearchInput"
           class="search-input"
           type="text"
-          placeholder="Номер автобуса или конечная (например, 55)..."
+          placeholder="Введите номер автобуса (например, 55)..."
           value="${escapeHtml(state.routeSearch)}"
           autocomplete="off"
         />
         ${state.routeSearch ? `<button id="clearRouteSearch" class="search-clear">×</button>` : ""}
       </div>
-      ${favHtml}
-      <div class="section-title">🚌 Все маршруты (${filtered.length})</div>
-      ${routesHtml}
+      ${bodyHtml}
     `;
 
     const input = document.getElementById("routeSearchInput");
@@ -347,6 +397,14 @@
       });
     }
 
+    const toggleAllBtn = document.getElementById("toggleAllRoutesBtn");
+    if (toggleAllBtn) {
+      toggleAllBtn.addEventListener("click", () => {
+        state.showAllRoutes = !state.showAllRoutes;
+        renderHome();
+      });
+    }
+
     elContent.querySelectorAll("[data-rid]").forEach((btn) => {
       btn.addEventListener("click", () => openRoute(Number(btn.dataset.rid)));
     });
@@ -363,6 +421,7 @@
     elContent.innerHTML = `<div class="loading">Загружаем маршрут…</div>`;
     try {
       const details = await loadRouteDetails(rid);
+      addRecentRoute(details);
       state.currentRoute = details;
       state.currentDir = "forward";
       state.stopSearch = "";
