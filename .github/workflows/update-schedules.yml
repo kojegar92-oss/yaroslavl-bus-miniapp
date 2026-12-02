@@ -36,7 +36,8 @@ jobs:
         run: pip install httpx beautifulsoup4
 
       - name: Fetch latest schedules from yargortrans.ru
-        run: python -m src.export_json --out webapp/data --concurrency 1 --delay 0.8
+        continue-on-error: true
+        run: python -m src.export_json --out webapp/data --concurrency 1 --delay 0.8 --resume
 
       - name: Setup GitHub Pages
         uses: actions/configure-pages@v5

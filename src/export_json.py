@@ -176,6 +176,14 @@ async def export_all_routes(
     exported_rids = {r.rid for r in exported}
     ordered_index = [r.to_dict() for r in routes if r.rid in exported_rids]
 
+    if len(ordered_index) == 0:
+        raise RuntimeError("No routes were exported; keeping existing data untouched.")
+
+    if limit is None and len(ordered_index) < max(10, len(routes) // 2):
+        raise RuntimeError(
+            f"Too few routes exported ({len(ordered_index)}/{len(routes)}); keeping existing data untouched."
+        )
+
     index_payload = {
         "city": "Ярославль",
         "source": "yargortrans.ru",
